@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Dashboard - AI Exam Proctor</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <style>
+        @keyframes fadeInUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes slideDown { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes countUp { from { opacity: 0; transform: scale(0.5); } to { opacity: 1; transform: scale(1); } }
+        @keyframes shimmer { 0% { background-position: -200% center; } 100% { background-position: 200% center; } }
+        @keyframes pulseDot { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.5; transform: scale(1.3); } }
+        @keyframes slideInRight { from { transform: translateX(30px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+
+        body { background: #F5F6FA; font-family: 'Inter', sans-serif; }
+
+        /* ── Top Nav ── */
+        .admin-nav {
+            background: rgba(255,255,255,0.85);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border-bottom: 1px solid rgba(0,0,0,0.04);
+            padding: 0.6rem 0;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+        .admin-nav .brand { font-weight: 800; font-size: 1.1rem; color: var(--dark); text-decoration: none; }
+        .admin-nav .brand span { color: var(--primary); }
+        .admin-nav .brand small { font-weight: 400; opacity: 0.5; font-size: 0.65rem; }
+        .admin-nav .user-badge {
+            display: flex; align-items: center; gap: 8px;
+            padding: 0.35rem 1rem 0.35rem 0.8rem;
+            border-radius: 50px;
+            background: rgba(108,92,231,0.06);
+            font-size: 0.82rem;
+            font-weight: 600;
+            color: var(--gray);
+        }
+        .admin-nav .user-badge .shield { font-size: 0.9rem; }
+        .admin-nav .nav-logout {
+            padding: 0.4rem 1rem;
+            border-radius: 10px;
+            font-size: 0.82rem;
+            font-weight: 600;
+            color: var(--danger);
+            text-decoration: none;
+            transition: all 0.2s;
+        }
+        .admin-nav .nav-logout:hover { background: rgba(225,112,85,0.08); }
+
+        /* ── Tab Navigation ── */
+        .admin-tabs {
+            display: flex;
+            gap: 2px;
+            background: #fff;
+            border-radius: 14px;
+            padding: 4px;
+            box-shadow: 0 2px 12px rgba(0,0,0,0.04);
+            margin-bottom: 1.5rem;
+            overflow-x: auto;
+        }
+        .admin-tabs .tab-item {
+            padding: 0.6rem 1.2rem;
+            border-radius: 10px;
+            font-size: 0.82rem;
+            font-weight: 600;
+            color: var(--gray);
+            text-decoration: none;
+            transition: all 0.2s ease;
+            white-space: nowrap;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .admin-tabs .tab-item:hover { background: rgba(108,92,231,0.04); color: var(--primary); }
+        .admin-tabs .tab-item.active {
+            background: var(--primary);
+            color: #fff;
+            box-shadow: 0 4px 12px rgba(108,92,231,0.2);
+        }
+
+        /* ── Page Header ── */
+        .page-head {
+            display: flex; justify-content: space-between; align-items: center;
+            margin-bottom: 1.5rem;
+            animation: fadeInUp 0.4s ease;
+        }
+        .page-head h2 { font-size: 1.4rem; font-weight: 800; color: var(--dark); margin: 0; }
+        .page-head p { font-size: 0.85rem; color: var(--gray); margin: 0; }
+        .page-head .live-dot {
+            display: inline-block;
+            width: 8px; height: 8px;
+            border-radius: 50%;
+            background: #00B894;
+            animation: pulseDot 2s ease infinite;
+            margin-right: 6px;
+        }
+
+        /* ── Stats Grid ── */
+        .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 1.5rem; }
+        .stat-card-modern {
+            background: #fff;
+            border-radius: 18px;
+            padding: 1.4rem 1.5rem;
+            box-shadow: 0 2px 12px rgba(0,0,0,0.04);
+            transition: all 0.3s ease;
+            animation: fadeInUp 0.5s ease both;
+            position: relative;
+            overflow: hidden;
+        }
+        .stat-card-modern:nth-child(1) { animation-delay: 0.05s; }
+        .stat-card-modern:nth-child(2) { animation-delay: 0.1s; }
+        .stat-card-modern:nth-child(3) { animation-delay: 0.15s; }
+        .stat-card-modern:nth-child(4) { animation-delay: 0.2s; }
+        .stat-card-modern:hover { transform: translateY(-3px); box-shadow: 0 8px 30px rgba(0,0,0,0.08); }
+        .stat-card-modern .s-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.6rem; }
+        .stat-card-modern .s-icon {
+            width: 44px; height: 44px;
+            border-radius: 14px;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 1.3rem;
+        }
+        .stat-card-modern .s-value { font-size: 2rem; font-weight: 800; color: var(--dark); line-height: 1; }
+        .stat-card-modern .s-label { font-size: 0.8rem; color: var(--gray); font-weight: 500; margin-top: 0.2rem; }
+        .stat-card-modern .s-trend {
+            font-size: 0.72rem;
+            font-weight: 600;
+            padding: 0.15rem 0.5rem;
+            border-radius: 6px;
+            margin-top: 0.4rem;
+            display: inline-block;
+        }
+        .stat-card-modern .s-bg-icon {
+            position: absolute; right: -5px; bottom: -5px;
+            font-size: 4.5rem; opacity: 0.06; pointer-events: none;
+        }
+
+        /* ── Charts Row ── */
+        .charts-row { display: grid; grid-template-columns: 1.6fr 1fr; gap: 18px; margin-bottom: 1.5rem; }
+        .chart-card {
+            background: #fff;
+            border-radius: 18px;
+            box-shadow: 0 2px 12px rgba(0,0,0,0.04);
+            overflow: hidden;
+            animation: fadeInUp 0.5s ease 0.15s both;
+        }
+        .chart-card .c-header {
+            padding: 1.1rem 1.5rem 0.6rem;
+            display: flex; justify-content: space-between; align-items: center;
+        }
+        .chart-card .c-header h5 { font-size: 0.95rem; font-weight: 700; color: var(--dark); margin: 0; }
+        .chart-card .c-header .c-badge {
+            font-size: 0.7rem; font-weight: 600;
+            padding: 0.2rem 0.7rem;
+            border-radius: 50px;
+            background: rgba(108,92,231,0.06);
+            color: var(--primary);
+        }
+        .chart-card .c-body { padding: 0.5rem 1.2rem 1.2rem; }
+        .chart-card .c-body canvas { width: 100% !important; }
+
+        /* ── Recent Violations ── */
+        .violations-card {
+            background: #fff;
+            border-radius: 18px;
+            box-shadow: 0 2px 12px rgba(0,0,0,0.04);
+            overflow: hidden;
+            animation: fadeInUp 0.5s ease 0.2s both;
+        }
+        .violations-card .v-header {
+            padding: 1.1rem 1.5rem;
+            display: flex; justify-content: space-between; align-items: center;
+            border-bottom: 1px solid #F0F0F5;
+        }
+        .violations-card .v-header h5 { font-size: 0.95rem; font-weight: 700; color: var(--dark); margin: 0; }
+        .violations-card .v-header .v-badge {
+            font-size: 0.7rem;
+            padding: 0.25rem 0.75rem;
+            border-radius: 50px;
+            background: rgba(225,112,85,0.08);
+            color: #D63031;
+            font-weight: 600;
+        }
+        .violations-card .v-body { padding: 0; }
+        .violations-card table { margin: 0; }
+        .violations-card table thead th {
+            background: #FAFBFC;
+            color: var(--gray);
+            font-weight: 600;
+            font-size: 0.72rem;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            padding: 0.75rem 1.2rem;
+            border-bottom: 1px solid #F0F0F5;
+        }
+        .violations-card table tbody td {
+            padding: 0.75rem 1.2rem;
+            vertical-align: middle;
+            border-bottom: 1px solid #F5F6FA;
+            font-size: 0.85rem;
+        }
+        .violations-card table tbody tr:last-child td { border-bottom: none; }
+        .violations-card table tbody tr { transition: background 0.2s; }
+        .violations-card table tbody tr:hover { background: rgba(108,92,231,0.02); }
+        .violations-card table tbody tr.row-danger { background: rgba(225,112,85,0.04); }
+        .violations-card table tbody tr.row-warning { background: rgba(253,203,110,0.04); }
+
+        .v-type-badge {
+            font-family: 'SF Mono', 'JetBrains Mono', monospace;
+            font-size: 0.75rem;
+            font-weight: 600;
+            padding: 0.2rem 0.6rem;
+            border-radius: 6px;
+            background: rgba(108,92,231,0.06);
+            color: var(--primary);
+        }
+        .severity-bar {
+            height: 6px;
+            border-radius: 50px;
+            width: 80px;
+            background: #F0F0F5;
+            overflow: hidden;
+        }
+        .severity-bar .s-fill {
+            height: 100%;
+            border-radius: 50px;
+            transition: width 0.6s ease;
+        }
+        .severity-bar .s-fill.high { background: linear-gradient(90deg, #E17055, #D63031); }
+        .severity-bar .s-fill.med { background: linear-gradient(90deg, #FDCB6E, #F39C12); }
+        .severity-bar .s-fill.low { background: linear-gradient(90deg, #74B9FF, #0984E3); }
+
+        .violations-card .empty-v {
+            text-align: center;
+            padding: 3rem 2rem;
+        }
+        .violations-card .empty-v .ev-icon { font-size: 3rem; margin-bottom: 0.75rem; }
+        .violations-card .empty-v h6 { font-weight: 600; color: var(--gray); }
+        .violations-card .empty-v p { font-size: 0.82rem; color: #B0B0C0; }
+
+        /* ── Admin mode for login ── */
+        .admin-login-wrapper {
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213E 50%, #0F3460 100%);
+            position: relative;
+            overflow: hidden;
+        }
+        .admin-login-wrapper::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23ffffff' fill-opacity='0.03'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+        }
+        .admin-login-wrapper .floating-shape {
+            position: absolute;
+            border-radius: 50%;
+            background: rgba(255,255,255,0.03);
+        }
+        .admin-login-wrapper .fs-1 { width: 400px; height: 400px; top: -100px; right: -100px; animation: float 8s ease-in-out infinite; }
+        .admin-login-wrapper .fs-2 { width: 250px; height: 250px; bottom: -80px; left: -80px; animation: float 6s ease-in-out infinite reverse; }
+        @keyframes float { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-20px); } }
+
+        @media (max-width: 900px) {
+            .stats-grid { grid-template-columns: repeat(2, 1fr); }
+            .charts-row { grid-template-columns: 1fr; }
+            .admin-tabs { flex-wrap: nowrap; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- ── Top Navigation ── -->
+    <nav class="admin-nav">
+        <div class="container-fluid px-4 d-flex align-items-center justify-content-between">
+            <a href="#" class="brand">AI <span>Proctor</span> <small>ADMIN</small></a>
+            <div class="d-flex align-items-center gap-2">
+                <div class="user-badge">
+                    <span class="shield">🛡️</span>
+                    {{ session.admin_name }}
+                </div>
+                <a href="{{ url_for('logout') }}" class="nav-logout">🚪 Logout</a>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container-fluid px-4 py-4">
+
+        <!-- ── Page Header ── -->
+        <div class="page-head">
+            <div>
+                <h2>Admin Dashboard</h2>
+                <p><span class="live-dot"></span>System overview — {{ stats.active_sessions }} active session{{ 's' if stats.active_sessions != 1 else '' }}</p>
+            </div>
+            <a href="{{ url_for('live_monitor') }}" class="btn btn-primary" style="border-radius:12px;padding:0.55rem 1.25rem;font-size:0.85rem;font-weight:600;">
+                🔴 Live Monitor
+            </a>
+        </div>
+
+        <!-- ── Tab Navigation ── -->
+        <div class="admin-tabs">
+            <a href="{{ url_for('admin_dashboard') }}" class="tab-item active">📊 Dashboard</a>
+            <a href="{{ url_for('admin_exams') }}" class="tab-item">📋 Exams</a>
+            <a href="{{ url_for('admin_students') }}" class="tab-item">👥 Students</a>
+            <a href="{{ url_for('live_monitor') }}" class="tab-item">🔴 Live Monitor</a>
+            <a href="{{ url_for('admin_reports') }}" class="tab-item">📄 Reports</a>
+        </div>
+
+        <!-- ── Stats Grid ── -->
+        <div class="stats-grid">
+            <div class="stat-card-modern">
+                <div class="s-top">
+                    <div class="s-icon" style="background:rgba(108,92,231,0.1);">👥</div>
+                    <span class="s-value" style="color:var(--primary);">{{ stats.students }}</span>
+                </div>
+                <div class="s-label">Registered Students</div>
+                <div class="s-trend" style="background:rgba(108,92,231,0.06);color:var(--primary);">📈 Total enrollment</div>
+                <div class="s-bg-icon">👥</div>
+            </div>
+            <div class="stat-card-modern">
+                <div class="s-top">
+                    <div class="s-icon" style="background:rgba(0,184,148,0.1);">📋</div>
+                    <span class="s-value" style="color:#00B894;">{{ stats.exams }}</span>
+                </div>
+                <div class="s-label">Total Exams</div>
+                <div class="s-trend" style="background:rgba(0,184,148,0.08);color:#00B894;">📝 Created so far</div>
+                <div class="s-bg-icon">📋</div>
+            </div>
+            <div class="stat-card-modern">
+                <div class="s-top">
+                    <div class="s-icon" style="background:rgba(253,203,110,0.15);">⚠️</div>
+                    <span class="s-value" style="color:#B7950B;">{{ stats.violations }}</span>
+                </div>
+                <div class="s-label">Total Violations</div>
+                <div class="s-trend" style="background:rgba(253,203,110,0.1);color:#B7950B;">🚨 All time</div>
+                <div class="s-bg-icon">⚠️</div>
+            </div>
+            <div class="stat-card-modern">
+                <div class="s-top">
+                    <div class="s-icon" style="background:rgba(225,112,85,0.1);">🔴</div>
+                    <span class="s-value" style="color:#D63031;">{{ stats.active_sessions }}</span>
+                </div>
+                <div class="s-label">Active Sessions</div>
+                <div class="s-trend" style="background:rgba(225,112,85,0.06);color:#D63031;">⚡ Right now</div>
+                <div class="s-bg-icon">🔴</div>
+            </div>
+        </div>
+
+        <!-- ── Charts Row ── -->
+        <div class="charts-row">
+            <div class="chart-card">
+                <div class="c-header">
+                    <h5>📈 Violations This Week</h5>
+                    <span class="c-badge">7-day trend</span>
+                </div>
+                <div class="c-body">
+                    <canvas id="violationChart" height="200"></canvas>
+                </div>
+            </div>
+            <div class="chart-card">
+                <div class="c-header">
+                    <h5>🥧 Violation Types</h5>
+                    <span class="c-badge">Distribution</span>
+                </div>
+                <div class="c-body">
+                    <canvas id="typeChart" height="200"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- ── Recent Violations ── -->
+        <div class="violations-card">
+            <div class="v-header">
+                <h5>🚨 Recent Violations</h5>
+                <div class="d-flex align-items-center gap-2">
+                    <span class="v-badge">{{ violations|length }} events</span>
+                    <a href="{{ url_for('admin_reports') }}" class="btn btn-sm" style="border-radius:8px;font-size:0.78rem;font-weight:600;background:#F0F0F5;color:var(--gray);padding:0.3rem 0.8rem;text-decoration:none;">View All →</a>
+                </div>
+            </div>
+            <div class="v-body">
+                {% if violations %}
+                <div class="table-responsive">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th>Student</th>
+                                <th>Exam</th>
+                                <th>Violation Type</th>
+                                <th>Severity</th>
+                                <th>Time</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for v in violations %}
+                            <tr class="{{ 'row-danger' if v.severity >= 0.8 else 'row-warning' if v.severity >= 0.5 else '' }}">
+                                <td><strong style="font-size:0.85rem;">{{ v.student_name }}</strong></td>
+                                <td><span style="color:var(--gray);font-size:0.82rem;">{{ v.exam_subject }}</span></td>
+                                <td><span class="v-type-badge">{{ v.violation_type }}</span></td>
+                                <td>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <div class="severity-bar">
+                                            <div class="s-fill {{ 'high' if v.severity >= 0.8 else 'med' if v.severity >= 0.5 else 'low' }}"
+                                                 style="width: {{ v.severity * 100 }}%">
+                                            </div>
+                                        </div>
+                                        <small style="font-weight:600;font-size:0.75rem;">{{ '%.0f'|format(v.severity * 100) }}%</small>
+                                    </div>
+                                </td>
+                                <td><small style="color:#B0B0C0;font-size:0.78rem;">{{ v.timestamp }}</small></td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <div class="empty-v">
+                    <div class="ev-icon">✅</div>
+                    <h6>No Violations Recorded</h6>
+                    <p>All students are behaving well. Keep up the good work!</p>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <div style="height:2rem;"></div>
+    </div>
+
+    <script>
+        // ── Line Chart ──
+        new Chart(document.getElementById('violationChart'), {
+            type: 'line',
+            data: {
+                labels: {{ chart_labels | tojson }},
+                datasets: [{
+                    label: 'Violations',
+                    data: {{ chart_data | tojson }},
+                    borderColor: '#6C5CE7',
+                    backgroundColor: 'rgba(108,92,231,0.06)',
+                    borderWidth: 3,
+                    fill: true,
+                    tension: 0.4,
+                    pointBackgroundColor: '#6C5CE7',
+                    pointBorderColor: '#fff',
+                    pointBorderWidth: 2,
+                    pointRadius: 5,
+                    pointHoverRadius: 7
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: {
+                    y: { beginAtZero: true, ticks: { stepSize: 1, font: { size: 11 } }, grid: { color: 'rgba(0,0,0,0.04)' } },
+                    x: { grid: { display: false }, ticks: { font: { size: 11 } } }
+                }
+            }
+        });
+
+        // ── Doughnut Chart ──
+        fetch('/api/violations/stats')
+            .then(r => r.json())
+            .then(data => {
+                const colors = ['#6C5CE7','#00CEC9','#FD79A8','#FDCB6E','#E17055','#74B9FF','#00B894','#A29BFE'];
+                new Chart(document.getElementById('typeChart'), {
+                    type: 'doughnut',
+                    data: {
+                        labels: data.labels,
+                        datasets: [{
+                            data: data.values,
+                            backgroundColor: colors.slice(0, data.labels.length),
+                            borderWidth: 0,
+                            hoverOffset: 8
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: {
+                                position: 'bottom',
+                                labels: { padding: 10, font: { size: 10 }, boxWidth: 12 }
+                            }
+                        },
+                        cutout: '65%'
+                    }
+                });
+            });
+    </script>
+</body>
+</html>

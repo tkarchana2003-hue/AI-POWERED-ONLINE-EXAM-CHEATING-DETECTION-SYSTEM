@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ exam.subject }} - AI Exam Proctor</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg">
+        <div class="container-fluid px-4">
+            <a class="navbar-brand" href="#">AI <span>Exam Proctor</span></a>
+            <div class="d-flex align-items-center gap-3">
+                <div class="exam-timer" id="examTimer">00:00</div>
+                <span class="navbar-text">👤 {{ session.user_name }}</span>
+                <a href="{{ url_for('student_dashboard') }}" class="btn btn-outline-light btn-sm">Exit</a>
+            </div>
+        </div>
+    </nav>
+
+    <div class="exam-container">
+        <div class="questions-panel">
+            <div class="card h-100">
+                <div class="card-header bg-gradient-primary text-white">
+                    <h5 class="mb-0">📝 {{ exam.subject }}</h5>
+                    <small style="opacity: 0.8;">Answer all questions. Your answers are saved automatically.</small>
+                </div>
+                <div class="card-body">
+                    <form id="examForm">
+                        {% for q in questions %}
+                        <div class="question-card mb-3 p-3" data-qid="{{ q.question_id }}">
+                            <p class="fw-bold mb-2">Q{{ loop.index }}. {{ q.question_text }}</p>
+                            <div class="ms-2">
+                                {% for opt_key, opt_val in [('A', q.option_a), ('B', q.option_b), ('C', q.option_c), ('D', q.option_d)] %}
+                                {% if opt_val %}
+                                <div class="form-check mb-1">
+                                    <input class="form-check-input" type="radio"
+                                           name="q_{{ q.question_id }}"
+                                           value="{{ opt_key }}"
+                                           id="q{{ q.question_id }}_{{ opt_key }}">
+                                    <label class="form-check-label" for="q{{ q.question_id }}_{{ opt_key }}">
+                                        <strong>{{ opt_key }}.</strong> {{ opt_val }}
+                                    </label>
+                                </div>
+                                {% endif %}
+                                {% endfor %}
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <div class="webcam-panel">
+            <video id="webcam" autoplay muted playsinline></video>
+            <canvas id="webcamCanvas" style="display:none;"></canvas>
+
+            <div class="status-grid">
+                <span class="status-badge safe" id="faceStatus">👤 Face: Detected</span>
+                <span class="status-badge safe" id="multiFaceStatus">🙋 Single Person</span>
+                <span class="status-badge safe" id="gazeStatus">👀 Gaze: Front</span>
+                <span class="status-badge safe" id="phoneStatus">📱 No Phone</span>
+            </div>
+
+            <div class="cheating-score-section">
+                <label>Cheating Score</label>
+                <div class="cheating-score-bar score-safe" id="cheatingScoreBar" style="width: 0%"></div>
+                <small id="cheatingScoreText">0% — All Clear</small>
+            </div>
+
+            <div class="alert-container" id="alertContainer">
+                <div style="color: rgba(255,255,255,0.3); font-size: 0.8rem; text-align: center; padding: 20px;">
+                    No alerts yet
+                </div>
+            </div>
+
+            <button class="btn btn-danger w-100 mt-3" id="submitExamBtn">
+                Submit Exam
+            </button>
+        </div>
+    </div>
+
+    <div id="suspiciousAlert" class="suspicious-alert" style="display:none;">
+        <div class="alert shadow-lg">
+            <div class="d-flex align-items-start gap-2">
+                <span style="font-size: 1.2rem;">🚨</span>
+                <div>
+                    <strong>Suspicious Activity Detected!</strong>
+                    <p class="mb-0 small" id="alertMessage" style="color: var(--gray);"></p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="{{ url_for('static', filename='js/monitoring.js') }}"></script>
+    <script>
+        const EXAM_ID = {{ exam.exam_id }};
+        const DURATION = {{ exam.duration }};
+        const TOTAL_SECONDS = DURATION * 60;
+        let violationCount = 0;
+
+        async function sendFrame(frame) {
+            try {
+                const resp = await fetch('/api/analyze_frame', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ frame: frame, exam_id: EXAM_ID })
+                });
+                const data = await resp.json();
+                if (data.terminated) {
+                    handleTermination();
+                    return null;
+                }
+                return data;
+            } catch (err) { return null; }
+        }
+
+        function handleTermination() {
+            const container = document.getElementById('alertContainer');
+            container.innerHTML = '';
+            const alertDiv = document.createElement('div');
+            alertDiv.className = 'alert';
+            alertDiv.innerHTML = '<span>🚫</span> <strong>Exam Terminated</strong> - Cheating score exceeded the allowed boundary.';
+            container.prepend(alertDiv);
+
+            const floatingAlert = document.getElementById('suspiciousAlert');
+            document.getElementById('alertMessage').textContent = 'Cheating score exceeded the allowed boundary. Exam terminated.';
+            floatingAlert.style.display = 'block';
+
+            document.getElementById('submitExamBtn').disabled = true;
+            document.getElementById('submitExamBtn').textContent = 'Terminated';
+            document.getElementById('submitExamBtn').className = 'btn btn-danger w-100 mt-3';
+
+            setTimeout(() => { window.location.href = '/student/dashboard'; }, 4000);
+        }
+
+        async function submitAnswer(questionId, selected) {
+            try {
+                await fetch('/api/submit_answer', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ exam_id: EXAM_ID, question_id: questionId, selected_option: selected })
+                });
+            } catch (err) {}
+        }
+
+        function updateStatus(data) {
+            if (!data) return;
+            const faceEl = document.getElementById('faceStatus');
+            const multiEl = document.getElementById('multiFaceStatus');
+            const gazeEl = document.getElementById('gazeStatus');
+            const phoneEl = document.getElementById('phoneStatus');
+            const scoreBar = document.getElementById('cheatingScoreBar');
+            const scoreText = document.getElementById('cheatingScoreText');
+
+            faceEl.textContent = data.face_present ? '👤 Face: Detected' : '👤 Face: Missing!';
+            faceEl.className = 'status-badge ' + (data.face_present ? 'safe' : 'danger');
+
+            multiEl.textContent = data.multiple_faces ? '🙋 Multiple People!' : '🙋 Single Person';
+            multiEl.className = 'status-badge ' + (data.multiple_faces ? 'danger' : 'safe');
+
+            gazeEl.textContent = data.looking_away ? '👀 Gaze: Away!' : '👀 Gaze: Front';
+            gazeEl.className = 'status-badge ' + (data.looking_away ? 'warning' : 'safe');
+
+            const phoneDetected = data.alerts && data.alerts.includes('MOBILE_PHONE_DETECTED');
+            phoneEl.textContent = phoneDetected ? '📱 Phone Detected!' : '📱 No Phone';
+            phoneEl.className = 'status-badge ' + (phoneDetected ? 'danger' : 'safe');
+
+            const score = (data.cheating_score || 0) * 100;
+            scoreBar.style.width = score + '%';
+            scoreText.textContent = score.toFixed(0) + '% — ' + (score < 30 ? 'All Clear' : score < 60 ? 'Caution' : 'High Risk');
+
+            if (score < 30) scoreBar.className = 'cheating-score-bar score-safe';
+            else if (score < 60) scoreBar.className = 'cheating-score-bar score-warning';
+            else scoreBar.className = 'cheating-score-bar score-danger';
+
+            if (data.is_suspicious && data.alerts && data.alerts.length > 0) {
+                showAlert(data.alerts.join(', '));
+            }
+        }
+
+        function showAlert(message) {
+            const container = document.getElementById('alertContainer');
+            container.innerHTML = '';
+            const alertDiv = document.createElement('div');
+            alertDiv.className = 'alert';
+            const time = new Date().toLocaleTimeString();
+            alertDiv.innerHTML = `<span>🚨</span> <strong>${time}</strong> - ${message}`;
+            container.prepend(alertDiv);
+
+            const floatingAlert = document.getElementById('suspiciousAlert');
+            document.getElementById('alertMessage').textContent = message;
+            floatingAlert.style.display = 'block';
+            setTimeout(() => { floatingAlert.style.display = 'none'; }, 5000);
+            violationCount++;
+        }
+
+        document.querySelectorAll('.form-check-input').forEach(input => {
+            input.addEventListener('change', function() {
+                const qid = this.closest('.question-card').dataset.qid;
+                submitAnswer(qid, this.value);
+            });
+        });
+
+        document.getElementById('submitExamBtn').addEventListener('click', async function() {
+            if (!confirm('Are you sure you want to submit the exam?')) return;
+            const resp = await fetch('/api/submit_exam/' + EXAM_ID, { method: 'POST' });
+            const data = await resp.json();
+            if (data.success) window.location.href = data.redirect;
+        });
+
+        document.addEventListener('visibilitychange', function() {
+            if (document.hidden) {
+                fetch('/api/analyze_frame', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ frame: '', exam_id: EXAM_ID, browser_event: 'tab_switch' })
+                });
+                const container = document.getElementById('alertContainer');
+                container.innerHTML = '';
+                const alertDiv = document.createElement('div');
+                alertDiv.className = 'alert';
+                alertDiv.innerHTML = `<span>🚨</span> <strong>${new Date().toLocaleTimeString()}</strong> - TAB_SWITCH detected!`;
+                container.prepend(alertDiv);
+            }
+        });
+
+        document.addEventListener('copy', (e) => e.preventDefault());
+        document.addEventListener('paste', (e) => e.preventDefault());
+        document.addEventListener('contextmenu', (e) => e.preventDefault());
+        document.addEventListener('keydown', function(e) {
+            if (e.ctrlKey || e.key === 'F12' || (e.ctrlKey && e.shiftKey && (e.key === 'I' || e.key === 'J'))) e.preventDefault();
+        });
+
+        const video = document.getElementById('webcam');
+        const canvas = document.getElementById('webcamCanvas');
+        const timerDisplay = document.getElementById('examTimer');
+
+        async function initExam() {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 }, audio: false });
+                video.srcObject = stream;
+                await video.play();
+
+                new WebcamCapture(video, canvas, {
+                    interval: 2000,
+                    onFrame: async (frame) => { const r = await sendFrame(frame); updateStatus(r); }
+                }).start();
+
+                new ExamTimer(TOTAL_SECONDS, timerDisplay, () => {
+                    fetch('/api/submit_exam/' + EXAM_ID, { method: 'POST' }).then(() => {
+                        window.location.href = '/student/dashboard';
+                    });
+                }).start();
+
+                const bm = new BrowserMonitor({ examId: EXAM_ID, onViolation: (v) => showAlert(v.type) });
+                bm.enableFullScreen();
+            } catch (err) {
+                alert('Webcam access is required. Please allow camera access.');
+            }
+        }
+
+        initExam();
+    </script>
+</body>
+</html>

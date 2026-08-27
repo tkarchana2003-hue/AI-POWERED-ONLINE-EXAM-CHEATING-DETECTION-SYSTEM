@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Reports - AI Exam Proctor</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg">
+        <div class="container-fluid px-4">
+            <a class="navbar-brand" href="#">AI <span>Exam Proctor</span> <small style="font-weight:400;opacity:0.6;font-size:0.7rem;">ADMIN</small></a>
+            <div class="d-flex align-items-center gap-3">
+                <span class="navbar-text">🛡️ {{ session.admin_name }}</span>
+                <a href="{{ url_for('logout') }}" class="btn btn-outline-light btn-sm">Logout</a>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container-fluid px-4 py-4">
+        <ul class="nav nav-tabs mb-4">
+            <li class="nav-item"><a class="nav-link" href="{{ url_for('admin_dashboard') }}">Dashboard</a></li>
+            <li class="nav-item"><a class="nav-link" href="{{ url_for('admin_exams') }}">Exams</a></li>
+            <li class="nav-item"><a class="nav-link" href="{{ url_for('admin_students') }}">Students</a></li>
+            <li class="nav-item"><a class="nav-link" href="{{ url_for('live_monitor') }}">Live Monitor</a></li>
+            <li class="nav-item"><a class="nav-link active" href="{{ url_for('admin_reports') }}">Reports</a></li>
+        </ul>
+
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <div class="page-header mb-0">
+                <h3>📊 Violation Reports</h3>
+                <p class="mb-0">Analyze cheating incidents across exams.</p>
+            </div>
+            <form method="GET" class="d-flex gap-2">
+                <select name="exam_id" class="form-select form-select-sm" style="width:auto;">
+                    <option value="">All Exams</option>
+                    {% for e in exams %}
+                    <option value="{{ e.exam_id }}" {{ 'selected' if request.args.get('exam_id')|string == e.exam_id|string }}>{{ e.subject }}</option>
+                    {% endfor %}
+                </select>
+                <select name="student_id" class="form-select form-select-sm" style="width:auto;">
+                    <option value="">All Students</option>
+                    {% for s in students %}
+                    <option value="{{ s.student_id }}" {{ 'selected' if request.args.get('student_id')|string == s.student_id|string }}>{{ s.name }}</option>
+                    {% endfor %}
+                </select>
+                <button type="submit" class="btn btn-primary btn-sm">Filter</button>
+            </form>
+        </div>
+
+        {% if report_data %}
+        <div class="row g-3 mb-4">
+            {% for rd in report_data %}
+            <div class="col-md-6 col-lg-4">
+                <div class="card h-100">
+                    <div class="card-header d-flex justify-content-between align-items-center bg-gradient-{{ 'danger' if rd.max_severity >= 0.8 else 'warning' if rd.max_severity >= 0.5 else 'success' }}" style="color:#fff;">
+                        <strong>{{ rd.student_name }}</strong>
+                        <span class="badge bg-light text-dark">{{ '%.0f'|format(rd.max_severity * 100) }}%</span>
+                    </div>
+                    <div class="card-body">
+                        <p class="mb-1" style="font-weight:500;">📘 {{ rd.exam_subject }}</p>
+                        <p class="mb-2"><span class="badge badge-{{ 'danger' if rd.total_violations > 10 else 'warning' if rd.total_violations > 3 else 'info' }}">{{ rd.total_violations }} total violations</span></p>
+                        <a href="{{ url_for('admin_result_detail', exam_id=rd.exam_id, student_id=rd.student_id) }}" class="btn btn-sm btn-outline-primary w-100">View Full Report →</a>
+                        <div>
+                            <small style="font-weight:600;color:var(--gray);">Violation Breakdown:</small>
+                            <ul class="list-unstyled mt-1 mb-0">
+                                {% for vtype, count in rd.violation_types.items() %}
+                                <li class="d-flex justify-content-between align-items-center py-1" style="border-bottom:1px solid #F0F0F5;">
+                                    <code style="background:rgba(108,92,231,0.06);padding:2px 6px;border-radius:4px;font-size:0.8rem;color:var(--primary);">{{ vtype }}</code>
+                                    <span class="badge badge-secondary">{{ count }}</span>
+                                </li>
+                                {% endfor %}
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+
+        <div class="card">
+            <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">📋 Detailed Violation Log</h5>
+            </div>
+            <div class="card-body p-0">
+                {% if violations %}
+                <div class="table-responsive">
+                    <table class="table table-hover mb-0">
+                        <thead>
+                            <tr>
+                                <th>Student</th>
+                                <th>Exam</th>
+                                <th>Type</th>
+                                <th>Severity</th>
+                                <th>Timestamp</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for v in violations %}
+                            <tr class="{{ 'table-danger' if v.severity >= 0.8 else 'table-warning' if v.severity >= 0.5 else '' }}">
+                                <td><strong>{{ v.student_name }}</strong></td>
+                                <td>{{ v.exam_subject }}</td>
+                                <td><code style="background:rgba(108,92,231,0.08);padding:2px 8px;border-radius:4px;color:var(--primary);">{{ v.violation_type }}</code></td>
+                                <td>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <div class="progress" style="height:6px;width:80px;">
+                                            <div class="progress-bar bg-{{ 'danger' if v.severity >= 0.8 else 'warning' if v.severity >= 0.5 else 'info' }}"
+                                                 style="width: {{ v.severity * 100 }}%">
+                                            </div>
+                                        </div>
+                                        <small style="font-weight:600;">{{ '%.0f'|format(v.severity * 100) }}%</small>
+                                    </div>
+                                </td>
+                                <td><small class="text-muted">{{ v.timestamp }}</small></td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <div class="empty-state py-4">
+                    <div class="empty-icon">✅</div>
+                    <h5>No Violations Found</h5>
+                    <p>No incidents match your current filters.</p>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</body>
+</html>

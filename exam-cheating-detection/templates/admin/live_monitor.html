@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Live Monitor - AI Exam Proctor</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <style>
+        @keyframes fadeInUp { from { opacity:0; transform:translateY(20px); } to { opacity:1; transform:translateY(0); } }
+        @keyframes pulseDot { 0%,100% { opacity:1; transform:scale(1); } 50% { opacity:0.5; transform:scale(1.4); } }
+        @keyframes liveRing { 0% { transform:scale(1); opacity:0.6; } 100% { transform:scale(1.8); opacity:0; } }
+        @keyframes scanLine { 0% { top:0; } 100% { top:100%; } }
+        @keyframes shimmer { 0% { background-position:-200% center; } 100% { background-position:200% center; } }
+        @keyframes scorePulse { 0%,100% { transform:scale(1); } 50% { transform:scale(1.05); } }
+        @keyframes slideDown { from { opacity:0; transform:translateY(-10px); } to { opacity:1; transform:translateY(0); } }
+
+        body { background: #F5F6FA; font-family:'Inter',sans-serif; }
+
+        /* ── Nav ── */
+        .admin-nav {
+            background:rgba(255,255,255,0.85); backdrop-filter:blur(20px);
+            -webkit-backdrop-filter:blur(20px); border-bottom:1px solid rgba(0,0,0,0.04);
+            padding:0.6rem 0; position:sticky; top:0; z-index:100;
+        }
+        .admin-nav .brand { font-weight:800; font-size:1.1rem; color:var(--dark); text-decoration:none; }
+        .admin-nav .brand span { color:var(--primary); }
+        .admin-nav .brand small { font-weight:400; opacity:0.5; font-size:0.65rem; }
+        .admin-nav .user-badge {
+            display:flex; align-items:center; gap:8px; padding:0.35rem 1rem 0.35rem 0.8rem;
+            border-radius:50px; background:rgba(108,92,231,0.06); font-size:0.82rem;
+            font-weight:600; color:var(--gray);
+        }
+        .admin-nav .nav-logout {
+            padding:0.4rem 1rem; border-radius:10px; font-size:0.82rem;
+            font-weight:600; color:var(--danger); text-decoration:none; transition:all 0.2s;
+        }
+        .admin-nav .nav-logout:hover { background:rgba(225,112,85,0.08); }
+
+        /* ── Tabs ── */
+        .admin-tabs {
+            display:flex; gap:2px; background:#fff; border-radius:14px; padding:4px;
+            box-shadow:0 2px 12px rgba(0,0,0,0.04); margin-bottom:1.5rem; overflow-x:auto;
+        }
+        .admin-tabs .tab-item {
+            padding:0.6rem 1.2rem; border-radius:10px; font-size:0.82rem; font-weight:600;
+            color:var(--gray); text-decoration:none; transition:all 0.2s ease;
+            white-space:nowrap; display:flex; align-items:center; gap:6px;
+        }
+        .admin-tabs .tab-item:hover { background:rgba(108,92,231,0.04); color:var(--primary); }
+        .admin-tabs .tab-item.active {
+            background:var(--primary); color:#fff; box-shadow:0 4px 12px rgba(108,92,231,0.2);
+        }
+
+        /* ── Page Header ── */
+        .page-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:1.5rem; }
+        .page-head h2 { font-size:1.4rem; font-weight:800; color:var(--dark); margin:0; }
+        .page-head p { font-size:0.85rem; color:var(--gray); margin:0; }
+        .live-dot {
+            display:inline-block; width:8px; height:8px; border-radius:50%;
+            background:#D63031; margin-right:6px;
+            animation:pulseDot 2s ease infinite;
+        }
+        .header-actions { display:flex; align-items:center; gap:10px; }
+        .session-badge {
+            font-size:0.82rem; font-weight:700; padding:0.35rem 1rem;
+            border-radius:50px; background:rgba(214,48,49,0.06); color:#D63031;
+        }
+        .refresh-btn {
+            padding:0.5rem 1rem; border-radius:10px; font-size:0.82rem; font-weight:600;
+            background:rgba(108,92,231,0.06); color:var(--primary); border:none;
+            cursor:pointer; transition:all 0.2s;
+        }
+        .refresh-btn:hover { background:rgba(108,92,231,0.12); }
+
+        /* ── Session Grid ── */
+        .sessions-grid {
+            display:grid; grid-template-columns:repeat(auto-fill, minmax(360px, 1fr));
+            gap:20px;
+        }
+        .session-card {
+            background:#fff; border-radius:20px; overflow:hidden;
+            box-shadow:0 2px 16px rgba(0,0,0,0.04); transition:all 0.3s ease;
+            animation:fadeInUp 0.5s ease both; position:relative;
+        }
+        .session-card:hover { box-shadow:0 8px 40px rgba(0,0,0,0.08); transform:translateY(-2px); }
+        .session-card.risk-high { border-top:4px solid #D63031; }
+        .session-card.risk-medium { border-top:4px solid #FDCB6E; }
+        .session-card.risk-low { border-top:4px solid #00B894; }
+
+        /* ── Camera Feed ── */
+        .camera-wrap {
+            position:relative; width:100%; aspect-ratio:4/3; background:#0F0C29;
+            overflow:hidden;
+        }
+        .camera-wrap img {
+            width:100%; height:100%; object-fit:cover; display:block;
+            transition:opacity 0.3s;
+        }
+        .camera-wrap .scan-line {
+            position:absolute; left:0; right:0; height:2px;
+            background:linear-gradient(90deg, transparent, rgba(108,92,231,0.4), transparent);
+            animation:scanLine 3s linear infinite; pointer-events:none;
+        }
+        .camera-wrap .no-feed {
+            position:absolute; inset:0; display:flex; flex-direction:column;
+            align-items:center; justify-content:center; color:rgba(255,255,255,0.4);
+        }
+        .camera-wrap .no-feed .nf-icon { font-size:2.5rem; margin-bottom:0.5rem; }
+        .camera-wrap .no-feed p { font-size:0.8rem; margin:0; }
+
+        /* ── Live Badge ── */
+        .live-badge {
+            position:absolute; top:12px; left:12px; display:flex; align-items:center; gap:6px;
+            background:rgba(214,48,49,0.9); color:#fff; padding:0.3rem 0.75rem;
+            border-radius:50px; font-size:0.72rem; font-weight:700; letter-spacing:0.5px;
+            backdrop-filter:blur(4px); z-index:2;
+        }
+        .live-badge .ring {
+            width:8px; height:8px; border-radius:50%; background:#fff;
+            position:relative; display:inline-block;
+        }
+        .live-badge .ring::after {
+            content:''; position:absolute; inset:-3px; border-radius:50%;
+            border:2px solid rgba(255,255,255,0.5); animation:liveRing 1.5s ease-out infinite;
+        }
+
+        /* ── Score Overlay ── */
+        .score-overlay {
+            position:absolute; top:12px; right:12px; z-index:2;
+            background:rgba(0,0,0,0.6); backdrop-filter:blur(8px);
+            padding:0.25rem 0.7rem; border-radius:8px; font-size:0.75rem;
+            font-weight:700; color:#fff;
+        }
+        .score-overlay.high { color:#D63031; }
+        .score-overlay.med { color:#FDCB6E; }
+        .score-overlay.low { color:#00B894; }
+
+        /* ── Card Body ── */
+        .card-body-modern { padding:1.1rem 1.3rem; }
+        .s-top-row { display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:0.4rem; }
+        .s-name { font-size:1rem; font-weight:700; color:var(--dark); margin:0; line-height:1.2; }
+        .s-email { font-size:0.78rem; color:#B0B0C0; margin:0; }
+        .s-exam { font-size:0.82rem; font-weight:600; color:var(--primary); margin:0.4rem 0 0.6rem; }
+
+        .s-score-bar { margin-bottom:0.6rem; }
+        .s-score-label {
+            display:flex; justify-content:space-between; align-items:center;
+            font-size:0.72rem; color:var(--gray); font-weight:500; margin-bottom:4px;
+        }
+        .s-score-label .sv { font-weight:700; }
+        .score-track {
+            height:6px; border-radius:50px; background:#F0F0F5; overflow:hidden;
+        }
+        .score-fill {
+            height:100%; border-radius:50px; transition:width 0.6s ease;
+        }
+        .score-fill.high { background:linear-gradient(90deg,#E17055,#D63031); }
+        .score-fill.med { background:linear-gradient(90deg,#FDCB6E,#F39C12); }
+        .score-fill.low { background:linear-gradient(90deg,#74B9FF,#00B894); }
+
+        /* ── Violations ── */
+        .violations-section { border-top:1px solid #F5F6FA; padding-top:0.6rem; }
+        .violations-header {
+            font-size:0.72rem; font-weight:600; color:var(--gray);
+            text-transform:uppercase; letter-spacing:0.5px; margin-bottom:0.4rem;
+        }
+        .violation-chip {
+            display:inline-flex; align-items:center; gap:4px;
+            padding:0.2rem 0.55rem; border-radius:6px; font-size:0.72rem;
+            font-weight:600; margin:0 4px 4px 0;
+            background:rgba(225,112,85,0.06); color:#D63031;
+        }
+        .violation-chip.warn { background:rgba(253,203,110,0.1); color:#B7950B; }
+        .violation-chip.info { background:rgba(108,92,231,0.06); color:var(--primary); }
+        .no-violations { font-size:0.78rem; color:#B0B0C0; font-style:italic; }
+
+        /* ── Empty State ── */
+        .empty-state {
+            text-align:center; padding:5rem 2rem;
+            animation:fadeInUp 0.5s ease;
+        }
+        .empty-state .es-icon { font-size:4rem; margin-bottom:1rem; opacity:0.6; }
+        .empty-state h3 { font-weight:700; color:var(--gray); margin-bottom:0.5rem; }
+        .empty-state p { color:#B0B0C0; font-size:0.9rem; }
+
+        @media(max-width:600px) {
+            .sessions-grid { grid-template-columns:1fr; }
+            .page-head { flex-direction:column; gap:1rem; align-items:flex-start; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- ── Top Nav ── -->
+    <nav class="admin-nav">
+        <div class="container-fluid px-4 d-flex align-items-center justify-content-between">
+            <a href="#" class="brand">AI <span>Proctor</span> <small>ADMIN</small></a>
+            <div class="d-flex align-items-center gap-2">
+                <div class="user-badge"><span>🛡️</span> {{ session.admin_name }}</div>
+                <a href="{{ url_for('logout') }}" class="nav-logout">🚪 Logout</a>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container-fluid px-4 py-4">
+
+        <!-- Tabs -->
+        <div class="admin-tabs">
+            <a href="{{ url_for('admin_dashboard') }}" class="tab-item">📊 Dashboard</a>
+            <a href="{{ url_for('admin_exams') }}" class="tab-item">📋 Exams</a>
+            <a href="{{ url_for('admin_students') }}" class="tab-item">👥 Students</a>
+            <a href="{{ url_for('live_monitor') }}" class="tab-item active">🔴 Live Monitor</a>
+            <a href="{{ url_for('admin_reports') }}" class="tab-item">📄 Reports</a>
+        </div>
+
+        <!-- Header -->
+        <div class="page-head">
+            <div>
+                <h2><span class="live-dot"></span>Live Monitoring</h2>
+                <p>Real-time webcam feeds from active exam sessions — auto-refreshes every 3s</p>
+            </div>
+            <div class="header-actions">
+                <span class="session-badge" id="sessionCount">{{ sessions|length }} active</span>
+                <button class="refresh-btn" onclick="fetchSessions()">🔄 Refresh Now</button>
+            </div>
+        </div>
+
+        <!-- Session Grid -->
+        <div id="sessionsContainer" class="sessions-grid">
+            {% for s in sessions %}
+            <div class="session-card risk-{{ 'high' if (s.cheating_score or 0) >= 0.6 else 'medium' if (s.cheating_score or 0) >= 0.3 else 'low' }}"
+                 id="card-{{ s.student_id }}" style="animation-delay:{{ loop.index0 * 0.05 }}s;">
+                <div class="camera-wrap" id="cam-{{ s.student_id }}">
+                    <div class="no-feed">
+                        <div class="nf-icon">📷</div>
+                        <p>Waiting for webcam…</p>
+                    </div>
+                    <div class="live-badge"><span class="ring"></span> LIVE</div>
+                    <div class="score-overlay {{ 'high' if (s.cheating_score or 0) >= 0.6 else 'med' if (s.cheating_score or 0) >= 0.3 else 'low' }}"
+                         id="score-badge-{{ s.student_id }}">
+                        {{ '%.0f'|format((s.cheating_score or 0) * 100) }}%
+                    </div>
+                </div>
+                <div class="card-body-modern">
+                    <div class="s-top-row">
+                        <div>
+                            <p class="s-name">{{ s.student_name }}</p>
+                            <p class="s-email">{{ s.email }}</p>
+                        </div>
+                    </div>
+                    <p class="s-exam">📘 {{ s.exam_subject }}</p>
+
+                    <div class="s-score-bar">
+                        <div class="s-score-label">
+                            <span>Cheating Score</span>
+                            <span class="sv" id="score-text-{{ s.student_id }}">{{ '%.0f'|format((s.cheating_score or 0) * 100) }}%</span>
+                        </div>
+                        <div class="score-track">
+                            <div class="score-fill {{ 'high' if (s.cheating_score or 0) >= 0.6 else 'med' if (s.cheating_score or 0) >= 0.3 else 'low' }}"
+                                 id="score-bar-{{ s.student_id }}"
+                                 style="width:{{ (s.cheating_score or 0) * 100 }}%">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="violations-section">
+                        <div class="violations-header">Recent Alerts</div>
+                        <div id="violations-{{ s.student_id }}">
+                            <span class="no-violations">Loading…</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+
+        <!-- Empty State (hidden by JS when sessions exist) -->
+        <div id="emptyState" class="empty-state" style="display:{{ 'none' if sessions else 'block' }};">
+            <div class="es-icon">📡</div>
+            <h3>No Active Sessions</h3>
+            <p>No students are currently taking exams. Sessions will appear here in real-time.</p>
+        </div>
+    </div>
+
+    <script>
+        const POLL_MS = 3000;
+        let polling = null;
+
+        function getViolationClass(type) {
+            const t = type.toUpperCase();
+            if (t.includes('FACE') || t.includes('MOBILE') || t.includes('MULTIPLE')) return '';
+            if (t.includes('LOOKING') || t.includes('NO_BLINK') || t.includes('STATIC')) return ' info';
+            return ' warn';
+        }
+
+        function getRiskClass(score) {
+            if (score >= 0.6) return 'high';
+            if (score >= 0.3) return 'medium';
+            return 'low';
+        }
+
+        function updateCard(s) {
+            const risk = getRiskClass(s.cheating_score);
+            const card = document.getElementById('card-' + s.student_id);
+            if (!card) return;
+            card.className = 'session-card risk-' + risk;
+
+            const cam = document.getElementById('cam-' + s.student_id);
+            if (cam && s.frame) {
+                let img = cam.querySelector('img');
+                if (!img) {
+                    img = document.createElement('img');
+                    img.alt = s.student_name;
+                    cam.insertBefore(img, cam.firstChild);
+                    const noFeed = cam.querySelector('.no-feed');
+                    if (noFeed) noFeed.remove();
+                }
+                img.src = 'data:image/jpeg;base64,' + s.frame;
+            }
+
+            const badge = document.getElementById('score-badge-' + s.student_id);
+            if (badge) {
+                badge.className = 'score-overlay ' + (risk === 'high' ? 'high' : risk === 'medium' ? 'med' : 'low');
+                badge.textContent = Math.round(s.cheating_score * 100) + '%';
+            }
+
+            const scoreText = document.getElementById('score-text-' + s.student_id);
+            if (scoreText) scoreText.textContent = Math.round(s.cheating_score * 100) + '%';
+
+            const bar = document.getElementById('score-bar-' + s.student_id);
+            if (bar) {
+                bar.className = 'score-fill ' + (risk === 'high' ? 'high' : risk === 'medium' ? 'med' : 'low');
+                bar.style.width = (s.cheating_score * 100) + '%';
+            }
+
+            const vDiv = document.getElementById('violations-' + s.student_id);
+            if (vDiv && s.violations && s.violations.length > 0) {
+                vDiv.innerHTML = s.violations.map(v =>
+                    '<span class="violation-chip' + getViolationClass(v.violation_type) + '">' +
+                    v.violation_type + '</span>'
+                ).join('');
+            }
+        }
+
+        function addNewCard(s) {
+            const grid = document.getElementById('sessionsContainer');
+            const risk = getRiskClass(s.cheating_score || 0);
+            const card = document.createElement('div');
+            card.id = 'card-' + s.student_id;
+            card.className = 'session-card risk-' + risk;
+
+            card.innerHTML = `
+                <div class="camera-wrap" id="cam-${s.student_id}">
+                    ${s.frame
+                        ? '<img src="data:image/jpeg;base64,' + s.frame + '" alt="' + s.student_name + '">'
+                        : '<div class="no-feed"><div class="nf-icon">📷</div><p>Waiting for webcam…</p></div>'}
+                    <div class="live-badge"><span class="ring"></span> LIVE</div>
+                    <div class="score-overlay ${risk === 'high' ? 'high' : risk === 'medium' ? 'med' : 'low'}"
+                         id="score-badge-${s.student_id}">${Math.round((s.cheating_score||0)*100)}%</div>
+                </div>
+                <div class="card-body-modern">
+                    <div class="s-top-row">
+                        <div>
+                            <p class="s-name">${s.student_name}</p>
+                            <p class="s-email">${s.email}</p>
+                        </div>
+                    </div>
+                    <p class="s-exam">📘 ${s.exam_subject}</p>
+                    <div class="s-score-bar">
+                        <div class="s-score-label">
+                            <span>Cheating Score</span>
+                            <span class="sv" id="score-text-${s.student_id}">${Math.round((s.cheating_score||0)*100)}%</span>
+                        </div>
+                        <div class="score-track">
+                            <div class="score-fill ${risk === 'high' ? 'high' : risk === 'medium' ? 'med' : 'low'}"
+                                 id="score-bar-${s.student_id}"
+                                 style="width:${(s.cheating_score||0)*100}%"></div>
+                        </div>
+                    </div>
+                    <div class="violations-section">
+                        <div class="violations-header">Recent Alerts</div>
+                        <div id="violations-${s.student_id}">
+                            ${s.violations && s.violations.length > 0
+                                ? s.violations.map(v => '<span class="violation-chip' + getViolationClass(v.violation_type) + '">' + v.violation_type + '</span>').join('')
+                                : '<span class="no-violations">No violations</span>'}
+                        </div>
+                    </div>
+                </div>`;
+            grid.appendChild(card);
+        }
+
+        function renderSessions(data) {
+            const container = document.getElementById('sessionsContainer');
+            const emptyState = document.getElementById('emptyState');
+            const countEl = document.getElementById('sessionCount');
+            countEl.textContent = data.length + ' active';
+
+            if (data.length === 0) {
+                container.innerHTML = '';
+                container.style.display = 'none';
+                emptyState.style.display = 'block';
+                return;
+            }
+            emptyState.style.display = 'none';
+            container.style.display = 'grid';
+
+            const existingIds = new Set();
+            data.forEach(s => {
+                existingIds.add(s.student_id);
+                const existing = document.getElementById('card-' + s.student_id);
+                if (existing) updateCard(s);
+                else addNewCard(s);
+            });
+
+            container.querySelectorAll('.session-card').forEach(card => {
+                const id = parseInt(card.id.replace('card-', ''));
+                if (!existingIds.has(id)) card.remove();
+            });
+        }
+
+        function fetchSessions() {
+            fetch('/api/live/sessions')
+                .then(r => r.json())
+                .then(renderSessions)
+                .catch(err => console.error('Poll error:', err));
+        }
+
+        fetchSessions();
+        polling = setInterval(fetchSessions, POLL_MS);
+    </script>
+</body>
+</html>

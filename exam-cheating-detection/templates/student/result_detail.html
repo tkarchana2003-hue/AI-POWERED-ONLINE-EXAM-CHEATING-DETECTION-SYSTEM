@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ exam.subject }} - Results</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg">
+        <div class="container">
+            <a class="navbar-brand" href="#">AI <span>Exam Proctor</span></a>
+            <div class="d-flex align-items-center gap-3">
+                <span class="navbar-text">👤 {{ session.user_name }}</span>
+                <a href="{{ url_for('student_results') }}" class="btn btn-outline-light btn-sm">← Results</a>
+                <a href="{{ url_for('logout') }}" class="btn btn-outline-light btn-sm">Logout</a>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container py-4">
+        <div class="page-header">
+            <h3>📊 {{ exam.subject }} — Detailed Report</h3>
+            <p class="mb-0">Review your answers, violations, and overall performance.</p>
+        </div>
+
+        <div class="row g-3 mb-4">
+            <div class="col-md-3">
+                <div class="stat-card bg-gradient-success">
+                    <div class="stat-value">{{ score_pct }}%</div>
+                    <div class="stat-label">Score</div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="stat-card bg-gradient-primary">
+                    <div class="stat-value">{{ correct_count }}/{{ total_questions }}</div>
+                    <div class="stat-label">Correct Answers</div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="stat-card bg-gradient-warning">
+                    <div class="stat-value">{{ violations|length }}</div>
+                    <div class="stat-label">Violations</div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="stat-card bg-gradient-{{ 'danger' if (session.cheating_score or 0) > 0.6 else 'warning' if (session.cheating_score or 0) > 0.3 else 'success' }}">
+                    <div class="stat-value">{{ '%.0f'|format((session.cheating_score or 0) * 100) }}%</div>
+                    <div class="stat-label">Cheating Score</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row g-4">
+            <div class="col-md-7">
+                <div class="card">
+                    <div class="card-header bg-dark text-white">
+                        <h5 class="mb-0">❓ Answers Review</h5>
+                    </div>
+                    <div class="card-body p-0">
+                        {% for a in answers %}
+                        <div class="p-3 {{ 'border-bottom' if not loop.last }}" style="border-color:#F0F0F5 !important;">
+                            <p class="fw-bold mb-2">Q{{ loop.index }}. {{ a.question_text }}</p>
+                            <div class="ms-2">
+                                {% for opt_key in ['A','B','C','D'] %}
+                                {% set opt_val = a['option_' ~ opt_key|lower] %}
+                                {% if opt_val %}
+                                <div class="d-flex align-items-center gap-2 mb-1">
+                                    <span class="badge {% if opt_key == a.correct_option %}bg-success{% elif opt_key == a.selected_option and opt_key != a.correct_option %}bg-danger{% else %}bg-light text-muted{% endif %}" style="width:28px;">
+                                        {{ opt_key }}
+                                    </span>
+                                    <span style="{% if opt_key == a.correct_option %}color:#00B894;font-weight:600;{% elif opt_key == a.selected_option and opt_key != a.correct_option %}color:#E17055;text-decoration:line-through;{% endif %}">
+                                        {{ opt_val }}
+                                    </span>
+                                    {% if opt_key == a.correct_option %}
+                                    <small style="color:#00B894;">✓</small>
+                                    {% elif opt_key == a.selected_option and opt_key != a.correct_option %}
+                                    <small style="color:#E17055;">✗</small>
+                                    {% endif %}
+                                </div>
+                                {% endif %}
+                                {% endfor %}
+                            </div>
+                            <div class="mt-2 small">
+                                {% if a.selected_option %}
+                                    {% if a.selected_option == a.correct_option %}
+                                    <span style="color:#00B894;">✅ Correct</span>
+                                    {% else %}
+                                    <span style="color:#E17055;">❌ Incorrect — You answered {{ a.selected_option }}, correct was {{ a.correct_option }}</span>
+                                    {% endif %}
+                                {% else %}
+                                <span style="color:#636E72;">⏭️ Not answered</span>
+                                {% endif %}
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-5">
+                <div class="card">
+                    <div class="card-header bg-gradient-danger text-white">
+                        <h5 class="mb-0">🚨 Violation Timeline</h5>
+                    </div>
+                    <div class="card-body p-0">
+                        {% if violations %}
+                        <div style="max-height:500px;overflow-y:auto;">
+                            {% for v in violations %}
+                            <div class="p-3 {{ 'border-bottom' if not loop.last }}" style="border-color:#F0F0F5 !important;">
+                                <div class="d-flex justify-content-between align-items-start">
+                                    <div>
+                                        <code style="background:rgba(225,112,85,0.08);padding:2px 8px;border-radius:4px;color:#E17055;font-size:0.8rem;">{{ v.violation_type }}</code>
+                                        <small class="d-block text-muted mt-1">{{ v.timestamp }}</small>
+                                    </div>
+                                    <span class="badge bg-{{ 'danger' if v.severity >= 0.8 else 'warning' if v.severity >= 0.5 else 'info' }}">
+                                        {{ '%.0f'|format(v.severity * 100) }}%
+                                    </span>
+                                </div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                        {% else %}
+                        <div class="empty-state py-4">
+                            <div class="empty-icon">✅</div>
+                            <h5>No Violations</h5>
+                            <p>Clean session throughout the exam.</p>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <div class="card mt-3">
+                    <div class="card-header bg-dark text-white">
+                        <h5 class="mb-0">📋 Session Info</h5>
+                    </div>
+                    <div class="card-body">
+                        <table class="table table-borderless table-sm mb-0">
+                            <tr><td style="color:var(--gray);">Start</td><td class="text-end">{{ session.start_time }}</td></tr>
+                            <tr><td style="color:var(--gray);">End</td><td class="text-end">{{ session.end_time }}</td></tr>
+                            <tr><td style="color:var(--gray);">Duration</td><td class="text-end">⏱ {{ exam.duration }} min</td></tr>
+                            <tr><td style="color:var(--gray);">Questions</td><td class="text-end">{{ total_questions }}</td></tr>
+                            <tr><td style="color:var(--gray);">Verdict</td>
+                                <td class="text-end">
+                                    {% if (session.cheating_score or 0) < 0.3 %}
+                                    <span class="badge badge-success">✅ Clean</span>
+                                    {% elif (session.cheating_score or 0) < 0.6 %}
+                                    <span class="badge badge-warning">⚠️ Suspicious</span>
+                                    {% else %}
+                                    <span class="badge badge-danger">🚨 Flagged</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</body>
+</html>
